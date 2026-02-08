@@ -103,7 +103,7 @@ gdocs mark-complete 1gBnUjqmmuwlJGxSFwTg8raPqSkJ_qMpf8aciW2Y9Du0 "Configure mode
 # 1. Download the document
 # 2. Append completion note
 # 3. Upload as new document
-# 4. Share with your-email@gmail.com
+# 4. Share with owner@example.com
 ```
 
 ### Create Groceries List
@@ -113,8 +113,8 @@ gdocs create-doc "Groceries List"
 
 ## Document Sharing
 
-Documents created by your-google-account@gmail.com should be shared with:
-- **your-email@gmail.com** - Owner (for editing)
+Documents created by the primary Google account should be shared with:
+- **owner@example.com** - Owner (for editing)
 - **Writer access** recommended for collaboration
 
 ## Limitations
