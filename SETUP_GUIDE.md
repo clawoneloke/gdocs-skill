@@ -1,6 +1,6 @@
 # Google Docs OAuth Setup Guide (CLI-Only Environment)
 
-**IMPORTANT**: Use **your-google-account@gmail.com** for all OAuth setup steps!
+**IMPORTANT**: Use **account@example.com** for all OAuth setup steps!
 
 ## Overview
 
@@ -9,7 +9,7 @@ To enable true inline editing of Google Docs in a CLI-only Ubuntu environment, w
 ## Step 1: Access Google Cloud Console
 
 1. Go to: **https://console.cloud.google.com/**
-2. **Sign in with: your-google-account@gmail.com**
+2. **Sign in with: account@example.com**
 3. Create a **new project**:
    - Click "Select Project" dropdown at top
    - Click "New Project"
@@ -29,10 +29,10 @@ To enable true inline editing of Google Docs in a CLI-only Ubuntu environment, w
 2. Choose "**External**" (for personal use)
 3. Fill in required fields:
    - **App name**: `OpenClaw Docs`
-   - **User support email**: `your-google-account@gmail.com`
-   - **Email addresses**: Add `your-google-account@gmail.com`
+   - **User support email**: `account@example.com`
+   - **Email addresses**: Add `account@example.com`
 4. Click "**Save and Continue**"
-5. Add test user: `your-google-account@gmail.com`
+5. Add test user: `account@example.com`
 6. Click "**Save and Continue**"
 
 ## Step 4: Create OAuth 2.0 Credentials
@@ -134,7 +134,7 @@ https://accounts.google.com/o/oauth2/v2/auth?client_id=YOUR_CLIENT_ID&redirect_u
 
 Steps:
 1. Open the above URL in your browser
-2. Log in as your-google-account@gmail.com
+2. Log in as account@example.com
 3. Click "Allow" to grant access
 4. Copy the verification code shown
 5. Run: gdocs complete-auth <code>
@@ -143,7 +143,7 @@ Steps:
 ### 8c. Complete Authentication
 
 1. **Open the URL** on your phone/desktop browser
-2. **Log in as your-google-account@gmail.com**
+2. **Log in as account@example.com**
 3. **Click "Allow"** to grant access
 4. **Copy the verification code** (it looks like `4/XXXX...`)
 5. **Run:**
@@ -192,8 +192,8 @@ After setup, you should have:
 3. Tokens will refresh automatically
 
 ### Error: "access_denied"
-- Check that you added your-google-account@gmail.com as a test user
-- Go to OAuth consent screen → Test users → Add your-google-account@gmail.com
+- Check that you added account@example.com as a test user
+- Go to OAuth consent screen → Test users → Add account@example.com
 
 ### Error: "invalid_client"
 - Verify Client ID and Client Secret are correct
@@ -220,12 +220,12 @@ After setup, you should have:
 
 ## Important Notes
 
-✅ **Use your-google-account@gmail.com** for all Google Cloud steps
+✅ **Use account@example.com** for all Google Cloud steps
 ✅ **Enable Google Docs API** (not just Drive)
 ✅ **Desktop app** type for credentials
 ✅ **Add redirect URIs**: `urn:ietf:wg:oauth:2.0:oob:auto`
-✅ Documents must be shared with your-google-account@gmail.com
-✅ **Test user**: Add your-google-account@gmail.com to OAuth consent screen
+✅ Documents must be shared with account@example.com
+✅ **Test user**: Add account@example.com to OAuth consent screen
 
 ❌ Don't use your-email@gmail.com for OAuth setup
 ❌ Don't use existing credentials from gogcli
