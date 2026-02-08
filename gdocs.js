@@ -154,7 +154,7 @@ async function readDocument(documentId) {
     if (error.code === 404) {
       throw new Error(`Document not found: ${documentId}`);
     } else if (error.code === 403) {
-      throw new Error(`Access denied to document: ${documentId}\nMake sure document is shared with your-google-account@gmail.com`);
+      throw new Error(`Access denied to document: ${documentId}\nMake sure document is shared with the authenticated Google account`);
     } else {
       throw new Error(`Error reading document: ${error.message}`);
     }
@@ -430,7 +430,7 @@ async function main() {
       console.log(url);
       console.log(`\n${colors.cyan}Steps:${colors.reset}`);
       console.log(`1. Open the above URL in your browser`);
-      console.log(`2. Log in as your-google-account@gmail.com`);
+      console.log(`2. Log in as the authenticated Google account`);
       console.log(`3. Click "Allow" to grant access`);
       console.log(`4. Copy the verification code shown`);
       console.log(`5. Run: ${colors.bold}gdocs complete-auth <code>${colors.reset}`);
