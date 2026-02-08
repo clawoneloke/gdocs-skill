@@ -227,7 +227,7 @@ After setup, you should have:
 ✅ Documents must be shared with account@example.com
 ✅ **Test user**: Add account@example.com to OAuth consent screen
 
-❌ Don't use your-email@gmail.com for OAuth setup
+❌ Don't use invalid-email@example.com for OAuth setup
 ❌ Don't use existing credentials from gogcli
 
 ## URLs
