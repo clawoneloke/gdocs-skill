@@ -115,7 +115,7 @@ cd ~/.openclaw/skills/gdocs && node gdocs.js setup
 
 You should see:
 ```
-Credentials loaded from: /home/lokety/.config/gdocs/credentials.json
+Credentials loaded from: ~/.config/gdocs/credentials.json
 Client ID: YOUR_CLIENT_ID.apps.googleusercontent.com
 Run "auth-url" to get authorization URL.
 ```
@@ -235,3 +235,4 @@ After setup, you should have:
 - **Google Cloud Console**: https://console.cloud.google.com/
 - **OAuth 2.0 Device Flow**: https://developers.google.com/identity/protocols/oauth2/limited-input-device
 - **Google Docs API**: https://developers.google.com/docs/api
+
