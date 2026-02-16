@@ -9,11 +9,23 @@ This skill enables OpenClaw to read, create, and manage Google Docs directly thr
 ## Features
 
 - **Read Documents** - Download and display document content
-- **List Documents** - Browse documents from Google Drive
+- **List Documents** - Browse documents from Google Drive (with pagination)
 - **Create Documents** - Create new Google Docs
 - **Get Metadata** - View document title, size, last modified date
-- **Edit Documents** - Find and replace text (creates new document)
+- **Edit Documents** - Find and replace text
 - **Mark Tasks Complete** - Append completion notes to documents
+
+### Phase 3 Advanced Features
+
+- **Insert Text** - Insert text at specific position in document
+- **Search Documents** - Find text with context around matches
+- **Batch Operations** - Process multiple documents in one call
+
+### Output Options
+
+- **JSON Output** - `--json` or `-j` flag for machine-readable output
+- **Quiet Mode** - `--quiet` or `-q` flag for minimal output
+- **Pagination** - `--limit N` to control list size
 
 ## Setup
 

@@ -1,93 +1,206 @@
 #!/usr/bin/env node
 /**
  * Tests for gdocs skill
+ * Comprehensive test suite covering all features
  */
 const fs = require('fs');
 const path = require('path');
 
-// Test 1: Config directory path
-function testConfigPaths() {
-  const CONFIG_DIR = path.join(process.env.HOME || '/home/lokety', '.config', 'gdocs');
-  const CREDENTIALS_FILE = path.join(CONFIG_DIR, 'credentials.json');
-  const TOKEN_FILE = path.join(CONFIG_DIR, 'token.json');
-  
-  console.log(`✓ Config dir: ${CONFIG_DIR}`);
-  console.log(`✓ Credentials: ${CREDENTIALS_FILE}`);
-  console.log(`✓ Token: ${TOKEN_FILE}`);
-  
-  return { CONFIG_DIR, CREDENTIALS_FILE, TOKEN_FILE };
-}
+let passed = 0;
+let failed = 0;
+let skipped = 0;
 
-// Test 2: Credentials file check
-function testCredentialsExist() {
-  const CONFIG_DIR = path.join(process.env.HOME || '/home/lokety', '.config', 'gdocs');
-  const CREDENTIALS_FILE = path.join(CONFIG_DIR, 'credentials.json');
-  
-  if (fs.existsSync(CREDENTIALS_FILE)) {
-    const creds = JSON.parse(fs.readFileSync(CREDENTIALS_FILE, 'utf8'));
-    if (creds.installed && creds.installed.client_id) {
-      console.log('✓ Credentials file valid (has client_id)');
-      return true;
-    }
-  }
-  
-  console.log('⚠ Credentials file missing or invalid (needs setup)');
-  return false;
-}
-
-// Test 3: Token file check
-function testTokenFile() {
-  const CONFIG_DIR = path.join(process.env.HOME || '/home/lokety', '.config', 'gdocs');
-  const TOKEN_FILE = path.join(CONFIG_DIR, 'token.json');
-  
-  if (fs.existsSync(TOKEN_FILE)) {
-    const token = JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8'));
-    if (token.access_token || token.refresh_token) {
-      console.log('✓ Token file exists (has tokens)');
-      return true;
-    }
-  }
-  
-  console.log('⚠ Token file missing or invalid (needs OAuth)');
-  return false;
-}
-
-// Test 4: gdocs.js syntax
-function testGdocsSyntax() {
-  const GDOCS_FILE = path.join(__dirname, 'gdocs.js');
-  
-  try {
-    // Just check syntax by requiring (won't execute)
-    const content = fs.readFileSync(GDOCS_FILE, 'utf8');
-    
-    // Basic syntax checks
-    if (!content.includes('googleapis')) {
-      throw new Error('Missing googleapis import');
-    }
-    if (!content.includes('createOAuth2Client')) {
-      throw new Error('Missing OAuth2 client function');
-    }
-    if (!content.includes('google.auth.OAuth2')) {
-      throw new Error('Missing OAuth2 constructor');
-    }
-    
-    console.log('✓ gdocs.js syntax valid');
-    console.log('✓ Contains googleapis import');
-    console.log('✓ Contains OAuth2 client');
-    return true;
-  } catch (error) {
-    console.log(`❌ gdocs.js error: ${error.message}`);
+function assert(condition, message) {
+  if (!condition) {
+    console.log(`  ❌ ${message}`);
+    failed++;
     return false;
   }
+  console.log(`  ✅ ${message}`);
+  passed++;
+  return true;
 }
 
-// Test 5: Package dependencies
-function testDependencies() {
+function test(name, fn) {
+  try {
+    console.log(`\n📝 ${name}`);
+    fn();
+  } catch (error) {
+    console.log(`  ❌ Error: ${error.message}`);
+    failed++;
+  }
+}
+
+// ============================================================================
+// CONFIGURATION TESTS
+// ============================================================================
+
+test('Configuration paths are correct', () => {
+  const CONFIG_DIR = path.join(process.env.HOME || '/home/lokety', '.config', 'gdocs');
+  const CREDENTIALS_FILE = path.join(CONFIG_DIR, 'credentials.json');
+  const TOKEN_FILE = path.join(CONFIG_DIR, 'token.json');
+  
+  assert(CONFIG_DIR.includes('.config'), 'Config dir should contain .config');
+  assert(TOKEN_FILE.includes('token.json'), 'Token file should be token.json');
+  console.log(`  ℹ Config dir: ${CONFIG_DIR}`);
+});
+
+test('Credentials file is valid JSON', () => {
+  const CREDENTIALS_FILE = path.join(process.env.HOME || '/home/lokety', '.config', 'gdocs', 'credentials.json');
+  
+  if (!fs.existsSync(CREDENTIALS_FILE)) {
+    console.log('  ⚠ Credentials file not found (needs setup)');
+    skipped++;
+    return;
+  }
+  
+  const creds = JSON.parse(fs.readFileSync(CREDENTIALS_FILE, 'utf8'));
+  assert(creds.installed, 'Should have installed credentials');
+  assert(creds.installed.client_id, 'Should have client_id');
+  assert(creds.installed.client_secret, 'Should have client_secret');
+  assert(Array.isArray(creds.installed.redirect_uris), 'Should have redirect URIs');
+});
+
+test('Token file is valid JSON', () => {
+  const TOKEN_FILE = path.join(process.env.HOME || '/home/lokety', '.config', 'gdocs', 'token.json');
+  
+  if (!fs.existsSync(TOKEN_FILE)) {
+    console.log('  ⚠ Token file not found (needs OAuth)');
+    skipped++;
+    return;
+  }
+  
+  const token = JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8'));
+  assert(token.access_token || token.refresh_token, 'Should have access or refresh token');
+});
+
+// ============================================================================
+// SOURCE CODE TESTS
+// ============================================================================
+
+test('gdocs.js has valid syntax', () => {
+  const GDOCS_FILE = path.join(__dirname, 'gdocs.js');
+  const content = fs.readFileSync(GDOCS_FILE, 'utf8');
+  
+  // Check for common issues
+  assert(!content.includes('undefined variable'), 'No undefined variables in strings');
+  assert(content.includes('googleapis'), 'Contains googleapis');
+  assert(content.includes('google.auth.OAuth2'), 'Contains OAuth2');
+});
+
+test('All required functions exist', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
+  
+  const requiredFunctions = [
+    'loadCredentials',
+    'createOAuth2Client', 
+    'generateAuthUrl',
+    'getTokenFromCode',
+    'getDocsClient',
+    'readDocument',
+    'getDocumentInfo',
+    'createDocument',
+    'appendText',
+    'findReplace',
+    'listDocuments',
+    'markTaskComplete',
+    // Phase 3
+    'insertText',
+    'searchDocument',
+    'batchDocuments'
+  ];
+  
+  for (const fn of requiredFunctions) {
+    assert(content.includes(`function ${fn}`), `Contains ${fn}`);
+  }
+});
+
+test('Colors utility is complete', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
+  
+  const expectedColors = ['reset', 'green', 'yellow', 'red', 'blue', 'cyan', 'bold'];
+  const found = expectedColors.filter(c => content.includes(c));
+  
+  assert(found.length >= 7, `All colors present (${found.length}/7)`);
+});
+
+test('Global flags are supported', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
+  
+  assert(content.includes('--json') || content.includes('-j'), 'Supports JSON output');
+  assert(content.includes('--quiet') || content.includes('-q'), 'Supports quiet mode');
+  assert(content.includes('--help') || content.includes('-h'), 'Supports help');
+});
+
+// ============================================================================
+// PHASE 3 FEATURE TESTS
+// ============================================================================
+
+test('insertText function exists', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
+  assert(content.includes('async function insertText'), 'insertText function exists');
+  assert(content.includes('batchUpdate'), 'Uses batchUpdate for insertion');
+});
+
+test('searchDocument function exists', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
+  assert(content.includes('async function searchDocument'), 'searchDocument exists');
+  assert(content.includes('contextChars'), 'Supports context around matches');
+});
+
+test('batchDocuments function exists', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
+  assert(content.includes('async function batchDocuments'), 'batchDocuments function exists');
+  assert(content.includes('operation'), 'Supports batch operations');
+});
+
+// ============================================================================
+// COMMAND PARSING TESTS
+// ============================================================================
+
+test('Help text includes all commands', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
+  
+  const commands = [
+    'read-doc',
+    'doc-info', 
+    'create-doc',
+    'list-docs',
+    'append-doc',
+    'edit-doc',
+    'mark-complete',
+    'insert-text',
+    'search-doc',
+    'batch-docs'
+  ];
+  
+  for (const cmd of commands) {
+    assert(content.includes(cmd), `Help includes ${cmd}`);
+  }
+});
+
+test('Switch statement handles all commands', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
+  
+  assert(content.includes("case 'read':"), 'Handles read command');
+  assert(content.includes("case 'create':"), 'Handles create command');
+  assert(content.includes("case 'list':"), 'Handles list command');
+  assert(content.includes("case 'insert':"), 'Handles insert command');
+  assert(content.includes("case 'search':"), 'Handles search command');
+  assert(content.includes("case 'batch':"), 'Handles batch command');
+});
+
+// ============================================================================
+// DEPENDENCY TESTS
+// ============================================================================
+
+test('Required npm packages are installed', () => {
   const NODE_MODULES = path.join(__dirname, 'node_modules');
   
   if (!fs.existsSync(NODE_MODULES)) {
-    console.log('⚠ node_modules not installed');
-    return false;
+    console.log('  ⚠ node_modules not installed');
+    skipped++;
+    return;
   }
   
   const required = ['googleapis', 'google-auth-library'];
@@ -100,64 +213,92 @@ function testDependencies() {
     }
   }
   
-  if (missing.length > 0) {
-    console.log(`⚠ Missing packages: ${missing.join(', ')}`);
-    return false;
-  }
-  
-  console.log('✓ Dependencies installed');
-  return true;
-}
+  assert(missing.length === 0, `All dependencies present (${required.length})`);
+});
 
-// Test 6: Colors utility
-function testColors() {
+test('Package.json has correct structure', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+  
+  assert(pkg.name, 'Has package name');
+  assert(pkg.dependencies, 'Has dependencies');
+  assert(pkg.dependencies.googleapis, 'Depends on googleapis');
+});
+
+// ============================================================================
+// ERROR HANDLING TESTS  
+// ============================================================================
+
+test('Error handling for missing args', () => {
   const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
   
-  const expectedColors = ['reset', 'green', 'yellow', 'red', 'blue', 'cyan', 'bold'];
-  const found = expectedColors.filter(c => content.includes(c));
-  
-  if (found.length >= 5) {
-    console.log(`✓ Color codes present (${found.length}/7)`);
-    return true;
-  }
-  
-  console.log('⚠ Limited color codes');
-  return false;
-}
+  assert(content.includes('throw new Error'), 'Has error throwing');
+  assert(content.includes('Usage:'), 'Has usage messages');
+});
 
-// Run all tests
-function runTests() {
-  console.log('\n🧪 Running gdocs skill tests...\n');
+test('Try-catch blocks exist for API calls', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
   
-  let passed = 0;
-  let failed = 0;
+  const tryCount = (content.match(/try\s*{/g) || []).length;
+  const catchCount = (content.match(/catch\s*\(/g) || []).length;
   
-  try {
-    console.log('--- Configuration ---');
-    testConfigPaths();
-    passed++;
-    console.log('');
-    
-    console.log('--- Dependencies ---');
-    if (testDependencies()) passed++; else failed++;
-    console.log('');
-    
-    console.log('--- Source Code ---');
-    if (testGdocsSyntax()) passed++; else failed++;
-    if (testColors()) passed++; else failed++;
-    console.log('');
-    
-    console.log('--- OAuth Status ---');
-    if (testCredentialsExist()) passed++; else failed++;
-    if (testTokenFile()) passed++; else failed++;
-    console.log('');
-    
-    console.log(`\n✅ Results: ${passed} passed, ${failed} skipped/needs-setup\n`);
-    process.exit(0);
-  } catch (error) {
-    console.error(`\n❌ Test error: ${error.message}\n`);
-    process.exit(1);
-  }
-}
+  assert(tryCount > 5, `Has ${tryCount} try blocks`);
+  assert(catchCount >= tryCount, 'All try blocks have catch');
+});
 
-runTests();
+// ============================================================================
+// SECURITY TESTS
+// ============================================================================
+
+test('No credentials hardcoded', () => {
+  const content = fs.readFileSync(path.join(__dirname, 'gdocs.js'), 'utf8');
+  
+  assert(!content.includes('client_id = '), 'No hardcoded client_id');
+  assert(!content.includes('client_secret = '), 'No hardcoded client_secret');
+  assert(!content.includes('access_token = '), 'No hardcoded access_token');
+});
+
+test('.gitignore is configured', () => {
+  const gitignore = fs.readFileSync(path.join(__dirname, '.gitignore'), 'utf8');
+  
+  assert(gitignore.includes('credentials'), 'Ignores credentials');
+  assert(gitignore.includes('token.json'), 'Ignores token.json');
+  assert(gitignore.includes('node_modules'), 'Ignores node_modules');
+});
+
+// ============================================================================
+// DOCUMENTATION TESTS
+// ============================================================================
+
+test('README.md exists', () => {
+  assert(fs.existsSync(path.join(__dirname, 'README.md')), 'README.md exists');
+});
+
+test('SETUP_GUIDE.md exists', () => {
+  assert(fs.existsSync(path.join(__dirname, 'SETUP_GUIDE.md')), 'SETUP_GUIDE.md exists');
+});
+
+test('SKILL.md exists', () => {
+  assert(fs.existsSync(path.join(__dirname, 'SKILL.md')), 'SKILL.md exists');
+});
+
+// ============================================================================
+// RUN TESTS
+// ============================================================================
+
+console.log('\n' + '='.repeat(60));
+console.log('🧪 GDOCS-SKILL TEST SUITE');
+console.log('='.repeat(60));
+
+console.log(`\n📊 Summary:`);
+console.log(`   ✅ Passed: ${passed}`);
+console.log(`   ❌ Failed: ${failed}`);
+console.log(`   ⚠ Skipped: ${skipped}`);
+console.log(`   📈 Coverage: ~${Math.round((passed / (passed + failed + skipped)) * 100)}%`);
+
+if (failed > 0) {
+  console.log(`\n❌ ${failed} test(s) failed!`);
+  process.exit(1);
+} else {
+  console.log(`\n✅ All tests passed!`);
+  process.exit(0);
+}

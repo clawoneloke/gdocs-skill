@@ -580,6 +580,30 @@ async function main() {
         await markTaskComplete(args[1], args[2], args[3]);
         break;
         
+      case 'insert':
+      case 'insert-text':
+        if (!cleanArgs[0] || cleanArgs.length < 3) {
+          throw new Error('Usage: insert-text <docId> <index> <text>');
+        }
+        await insertText(cleanArgs[0], cleanArgs.slice(2).join(' '), parseInt(cleanArgs[1]) || 0, { format: outputFormat, quiet: quietMode });
+        break;
+        
+      case 'search':
+      case 'search-doc':
+        if (!cleanArgs[0] || !cleanArgs[1]) {
+          throw new Error('Usage: search-doc <docId> <text>');
+        }
+        await searchDocument(cleanArgs[0], cleanArgs.slice(1).join(' '), { format: outputFormat, quiet: quietMode });
+        break;
+        
+      case 'batch':
+      case 'batch-docs':
+        if (!cleanArgs[0] || cleanArgs.length < 2) {
+          throw new Error('Usage: batch-docs <operation> <docId1> [docId2] ...');
+        }
+        await batchDocuments(cleanArgs[0], cleanArgs.slice(1), { format: outputFormat, quiet: quietMode });
+        break;
+        
       default:
         console.log(`${colors.red}Unknown command: ${command}${colors.reset}`);
         showHelp();
@@ -611,11 +635,16 @@ ${colors.cyan}Global Flags:${colors.reset}
 ${colors.cyan}Document Commands:${colors.reset}
   read-doc <docId>       Read document content
   doc-info <docId>       Get document metadata
-  create-doc [title>     Create new document
+  create-doc [title]     Create new document
   list-docs [query]      List documents in Drive
   append-doc <docId> <text>  Append text to document
   edit-doc <docId> <find> <replace>  Find and replace text
   mark-complete <docId> <task>   Mark a task as complete
+  
+${colors.cyan}Advanced Commands (Phase 3):${colors.reset}
+  insert-text <docId> <index> <text>  Insert text at position
+  search-doc <docId> <text>    Search for text in document
+  batch-docs <op> <ids...>     Batch process multiple docs
   help                   Show this help
 
 ${colors.cyan}First Time Setup:${colors.reset}
@@ -655,3 +684,206 @@ module.exports = {
 if (require.main === module) {
   main();
 }
+
+
+// ============================================================================
+// PHASE 3: ADVANCED FEATURES
+// ============================================================================
+
+/**
+ * Insert text at a specific position in a document
+ * @param {string} documentId - Document ID
+ * @param {string} text - Text to insert
+ * @param {number} index - Position index (0-based)
+ * @param {object} options - Output options
+ */
+async function insertText(documentId, text, index = 0, options = {}) {
+  const { docs } = await getDocsClient();
+  const { format = 'text', quiet = false } = options;
+  
+  try {
+    // First get the document to find the correct insertion point
+    const response = await docs.documents.get({ documentId });
+    const document = response.data;
+    
+    // Build insert requests
+    const requests = [{
+      insertText: {
+        location: { index: index },
+        text: text
+      }
+    }];
+    
+    const result = await docs.documents.batchUpdate({
+      documentId,
+      requestBody: { requests }
+    });
+    
+    if (format === 'json') {
+      showJsonOutput({
+        success: true,
+        documentId,
+        inserted: text,
+        position: index,
+        updates: result.data.replies?.length || 0
+      }, quiet);
+    } else if (!quiet) {
+      console.log(`${colors.green}✓ Inserted text at position ${index}${colors.reset}`);
+      console.log(`${colors.cyan}Text: "${text}"${colors.reset}`);
+    }
+    
+    return result.data;
+  } catch (error) {
+    throw new Error(`Error inserting text: ${error.message}`);
+  }
+}
+
+/**
+ * Search for text within a document and return matches with context
+ * @param {string} documentId - Document ID
+ * @param {string} searchText - Text to search for
+ * @param {object} options - { format, quiet, contextChars }
+ */
+async function searchDocument(documentId, searchText, options = {}) {
+  const { format = 'text', quiet = false, contextChars = 50 } = options;
+  
+  const { docs } = await getDocsClient();
+  
+  try {
+    const response = await docs.documents.get({ documentId });
+    const document = response.data;
+    
+    // Extract all text content
+    let fullText = '';
+    const positions = [];
+    
+    if (document.body && document.body.content) {
+      let charIndex = 0;
+      for (const element of document.body.content) {
+        if (element.paragraph) {
+          for (const paraElement of element.paragraph.elements) {
+            if (paraElement.textRun) {
+              const text = paraElement.textRun.content || '';
+              const startIdx = charIndex;
+              positions.push({ start: startIdx, text });
+              fullText += text;
+              charIndex += text.length;
+            }
+          }
+        }
+      }
+    }
+    
+    // Find all occurrences
+    const matches = [];
+    let idx = fullText.toLowerCase().indexOf(searchText.toLowerCase());
+    while (idx !== -1) {
+      const start = Math.max(0, idx - contextChars);
+      const end = Math.min(fullText.length, idx + searchText.length + contextChars);
+      const before = fullText.substring(start, idx);
+      const match = fullText.substring(idx, idx + searchText.length);
+      const after = fullText.substring(idx + searchText.length, end);
+      
+      matches.push({
+        position: idx,
+        before: before.trim(),
+        match: match,
+        after: after.trim(),
+        context: `...${before.trim()}**[${match}]**${after.trim()}...`
+      });
+      
+      idx = fullText.toLowerCase().indexOf(searchText.toLowerCase(), idx + 1);
+    }
+    
+    if (format === 'json') {
+      showJsonOutput({
+        documentId,
+        searchText,
+        count: matches.length,
+        matches: matches
+      }, quiet);
+    } else if (!quiet) {
+      console.log(`${colors.green}Found ${matches.length} match(es) for "${searchText}"${colors.reset}\n`);
+      
+      for (let i = 0; i < matches.length; i++) {
+        const m = matches[i];
+        console.log(`${colors.cyan}Match ${i + 1} (position ${m.position}):${colors.reset}`);
+        console.log(`  ${m.context}\n`);
+      }
+    }
+    
+    return matches;
+  } catch (error) {
+    throw new Error(`Error searching document: ${error.message}`);
+  }
+}
+
+/**
+ * Batch operations - Process multiple documents
+ * @param {string} operation - Operation to perform (list|info|read)
+ * @param {array} documentIds - Array of document IDs
+ * @param {object} options - Options for each operation
+ */
+async function batchDocuments(operation, documentIds, options = {}) {
+  const { format = 'text', quiet = false, limit = 10 } = options;
+  
+  const results = [];
+  
+  if (!Array.isArray(documentIds)) {
+    throw new Error('documentIds must be an array');
+  }
+  
+  for (const docId of documentIds.slice(0, limit)) {
+    try {
+      if (operation === 'info') {
+        const { docs } = await getDocsClient();
+        const response = await docs.documents.get({ documentId: docId });
+        results.push({
+          id: docId,
+          title: response.data.title,
+          success: true
+        });
+      } else if (operation === 'read') {
+        const content = await readDocument(docId, { format: 'json', quiet: true });
+        results.push({
+          id: docId,
+          title: content.title || 'Unknown',
+          success: true,
+          content: content.content?.substring(0, 200)
+        });
+      }
+    } catch (error) {
+      results.push({
+        id: docId,
+        success: false,
+        error: error.message
+      });
+    }
+  }
+  
+  if (format === 'json') {
+    showJsonOutput({
+      operation,
+      total: documentIds.length,
+      processed: results.length,
+      results
+    }, quiet);
+  } else if (!quiet) {
+    console.log(`${colors.green}Batch ${operation}: ${results.length}/${documentIds.length} documents${colors.reset}\n`);
+    
+    for (const r of results) {
+      const status = r.success ? `${colors.green}✓` : `${colors.red}✗`;
+      console.log(`${status} ${r.id}: ${r.title || r.error}${colors.reset}`);
+    }
+  }
+  
+  return results;
+}
+
+// Export new functions
+module.exports = {
+  ...module.exports,
+  insertText,
+  searchDocument,
+  batchDocuments
+};
