@@ -116,7 +116,8 @@ async function getDocsClient() {
 /**
  * Read document content
  */
-async function readDocument(documentId) {
+async function readDocument(documentId, options = {}) {
+  const { format = 'text', quiet = false } = options;
   const { docs } = await getDocsClient();
   
   try {
@@ -126,30 +127,38 @@ async function readDocument(documentId) {
     
     const document = response.data;
     
-    console.log(`\n${colors.green}${colors.bold}📄 Document: ${document.title}${colors.reset}`);
-    console.log(`${colors.cyan}ID: ${documentId}${colors.reset}`);
-    console.log(`${colors.cyan}Revision: ${document.revisionId}${colors.reset}\n`);
-    
     // Extract text content
-    let content = '';
+    let textContent = '';
     if (document.body && document.body.content) {
       for (const element of document.body.content) {
         if (element.paragraph) {
           for (const paragraphElement of element.paragraph.elements) {
             if (paragraphElement.textRun) {
-              content += paragraphElement.textRun.content;
+              textContent += paragraphElement.textRun.content;
             }
           }
         }
       }
     }
     
-    console.log(`${colors.green}Content:${colors.reset}`);
-    console.log('-'.repeat(60));
-    console.log(content || '(empty document)');
-    console.log('-'.repeat(60));
+    if (format === 'json') {
+      showJsonOutput({
+        id: documentId,
+        title: document.title,
+        revision: document.revisionId,
+        content: textContent
+      }, quiet);
+    } else if (!quiet) {
+      console.log(`\n${colors.green}${colors.bold}📄 Document: ${document.title}${colors.reset}`);
+      console.log(`${colors.cyan}ID: ${documentId}${colors.reset}`);
+      console.log(`${colors.cyan}Revision: ${document.revisionId}${colors.reset}\n`);
+      console.log(`${colors.green}Content:${colors.reset}`);
+      console.log('-'.repeat(60));
+      console.log(textContent || '(empty document)');
+      console.log('-'.repeat(60));
+    }
     
-    return content;
+    return textContent;
   } catch (error) {
     if (error.code === 404) {
       throw new Error(`Document not found: ${documentId}`);
@@ -334,8 +343,9 @@ function extractText(doc) {
 /**
  * List documents from Drive
  */
-async function listDocuments(query) {
+async function listDocuments(query, options = {}) {
   const { docs, auth } = await getDocsClient();
+  const { limit = 20, format = 'text', quiet = false } = options;
   
   try {
     // Use Drive API to list files
@@ -343,25 +353,58 @@ async function listDocuments(query) {
     
     const response = await drive.files.list({
       q: query || "mimeType='application/vnd.google-apps.document' and trashed=false",
-      pageSize: 20,
-      fields: 'files(id, name, mimeType, createdTime, modifiedTime, webViewLink)'
+      pageSize: Math.min(limit, 100),  // Max 100 per page
+      fields: 'files(id, name, mimeType, createdTime, modifiedTime, webViewLink), nextPageToken'
     });
     
-    const files = response.data.files;
+    let files = response.data.files || [];
+    
+    // Fetch more pages if needed
+    let nextPageToken = response.data.nextPageToken;
+    while (nextPageToken && files.length < limit) {
+      const nextPage = await drive.files.list({
+        q: query || "mimeType='application/vnd.google-apps.document' and trashed=false",
+        pageSize: Math.min(limit - files.length, 100),
+        pageToken: nextPageToken,
+        fields: 'files(id, name, mimeType, createdTime, modifiedTime, webViewLink), nextPageToken'
+      });
+      files = [...files, ...(nextPage.data.files || [])];
+      nextPageToken = nextPage.data.nextPageToken;
+    }
+    
+    files = files.slice(0, limit);  // Apply limit
     
     if (!files || files.length === 0) {
-      console.log(`${colors.yellow}No documents found${colors.reset}`);
+      if (format === 'json') {
+        showJsonOutput({ documents: [], count: 0 }, quiet);
+      } else if (!quiet) {
+        console.log(`${colors.yellow}No documents found${colors.reset}`);
+      }
       return [];
     }
     
-    console.log(`\n${colors.green}${colors.bold}📚 Documents (${files.length}):${colors.reset}\n`);
-    
-    for (const file of files) {
-      console.log(`${colors.cyan}${file.name}${colors.reset}`);
-      console.log(`   ID: ${file.id}`);
-      console.log(`   Link: ${file.webViewLink}`);
-      console.log(`   Modified: ${new Date(file.modifiedTime).toLocaleString()}`);
-      console.log('');
+    // Format output
+    if (format === 'json') {
+      const jsonData = {
+        documents: files.map(f => ({
+          id: f.id,
+          name: f.name,
+          url: f.webViewLink,
+          created: f.createdTime,
+          modified: f.modifiedTime
+        })),
+        count: files.length
+      };
+      showJsonOutput(jsonData, quiet);
+    } else if (!quiet) {
+      console.log(`\n${colors.green}${colors.bold}📚 Documents (${files.length}):${colors.reset}\n`);
+      for (const file of files) {
+        console.log(`${colors.cyan}${file.name}${colors.reset}`);
+        console.log(`   ID: ${file.id}`);
+        console.log(`   Link: ${file.webViewLink}`);
+        console.log(`   Modified: ${new Date(file.modifiedTime).toLocaleString()}`);
+        console.log('');
+      }
     }
     
     return files;
@@ -409,6 +452,26 @@ async function markTaskComplete(documentId, taskName, taskNumber) {
 async function main() {
   const args = process.argv.slice(2);
   const command = args[0];
+  
+  // Parse global flags
+  let outputFormat = 'text';  // text, json
+  let quietMode = false;
+  
+  // Check for global flags
+  const filteredArgs = args.filter(arg => {
+    if (arg === '--json' || arg === '-j') {
+      outputFormat = 'json';
+      return false;
+    }
+    if (arg === '--quiet' || arg === '-q') {
+      quietMode = true;
+      return false;
+    }
+    return true;
+  });
+  
+  // Re-parse command with filtered args
+  const cleanArgs = filteredArgs.slice(1);
   
   // Check for auth commands first
   if (command === 'setup') {
@@ -463,7 +526,7 @@ async function main() {
     return;
   }
   
-  if (!command || command === 'help') {
+  if (!command || command === 'help' || command === '--help' || command === '-h') {
     showHelp();
     return;
   }
@@ -472,33 +535,33 @@ async function main() {
     switch (command) {
       case 'read':
       case 'read-doc':
-        if (!args[1]) throw new Error('Document ID required');
-        await readDocument(args[1]);
+        if (!cleanArgs[0]) throw new Error('Document ID required');
+        await readDocument(cleanArgs[0], { format: outputFormat, quiet: quietMode });
         break;
         
       case 'info':
       case 'doc-info':
-        if (!args[1]) throw new Error('Document ID required');
-        await getDocumentInfo(args[1]);
+        if (!cleanArgs[0]) throw new Error('Document ID required');
+        await getDocumentInfo(cleanArgs[0], { format: outputFormat, quiet: quietMode });
         break;
         
       case 'create':
       case 'create-doc':
-        const title = args[1] || 'Untitled Document';
+        const title = cleanArgs[0] || 'Untitled Document';
         await createDocument(title);
         break;
         
       case 'list':
       case 'list-docs':
-        await listDocuments(args[1]);
+        await listDocuments(cleanArgs[0], { limit: 20, format: outputFormat, quiet: quietMode });
         break;
         
       case 'append':
       case 'append-doc':
-        if (!args[1] || !args[2]) {
+        if (!cleanArgs[0] || !cleanArgs[1]) {
           throw new Error('Usage: append-doc <docId> <text>');
         }
-        await appendText(args[1], args.slice(2).join(' '));
+        await appendText(cleanArgs[0], cleanArgs.slice(1).join(' '), { format: outputFormat, quiet: quietMode });
         break;
         
       case 'replace':
@@ -540,10 +603,15 @@ ${colors.cyan}Setup Commands:${colors.reset}
   auth-url           Generate authorization URL for OAuth flow
   complete-auth <code>  Complete OAuth flow with verification code
 
+${colors.cyan}Global Flags:${colors.reset}
+  --json, -j           Output as JSON
+  --quiet, -q          Minimal output
+  --help, -h           Show this help
+
 ${colors.cyan}Document Commands:${colors.reset}
   read-doc <docId>       Read document content
   doc-info <docId>       Get document metadata
-  create-doc [title]     Create new document
+  create-doc [title>     Create new document
   list-docs [query]      List documents in Drive
   append-doc <docId> <text>  Append text to document
   edit-doc <docId> <find> <replace>  Find and replace text
